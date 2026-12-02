@@ -31,6 +31,7 @@ import http.client
 import json
 import os
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -44,6 +45,23 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 DEFAULT_DOMAIN = "https://open.feishu.cn"
+FEISHU_URL_RE = re.compile(r"/(docx|wiki|doc|sheets|base|slides|mindnote)/([A-Za-z0-9]+)")
+
+
+def parse_feishu_doc_ref(ref: str, explicit_type: str = "auto") -> Tuple[str, str]:
+    """Extract ``(token, perm_type)`` from either a bare token or full Feishu/Lark URL.
+
+    Auto-detects ``/wiki/<node_token>`` vs ``/docx/<doc_token>`` so public permission
+    hardening targets the exact permission layer (moving a docx into a Wiki Space wraps it
+    in a ``/wiki/<node_token>`` whose ``type='wiki'`` permission resets to tenant-only).
+    """
+    m = FEISHU_URL_RE.search(ref.strip())
+    if m:
+        raw_kind, tok = m.group(1), m.group(2)
+        kind_map = {"docx": "docx", "wiki": "wiki", "doc": "doc", "sheets": "sheet", "base": "bitable", "slides": "slides", "mindnote": "mindnote"}
+        detected = kind_map.get(raw_kind, "docx")
+        return tok, (detected if explicit_type == "auto" else explicit_type)
+    return ref.strip(), ("docx" if explicit_type == "auto" else explicit_type)
 
 
 def get_npx_cmd(system_name: Optional[str] = None) -> str:
@@ -650,11 +668,16 @@ def harden_public_permission(
     app_secret: str,
     doc_id: str,
     *,
+    doc_type: str = "auto",
     mode: str = "public-readonly",
     allow_comments: bool = True,
     domain: str = DEFAULT_DOMAIN,
 ) -> Dict[str, Any]:
-    """Configure hardened public or tenant-only read-only permissions via official lark-mcp UAT."""
+    """Configure hardened public or tenant-only read-only permissions via official lark-mcp UAT.
+
+    Supports both bare tokens and full ``/docx/...`` or ``/wiki/...`` URLs.
+    """
+    token, perm_type = parse_feishu_doc_ref(doc_id, explicit_type=doc_type)
     if mode == "public-readonly":
         data = {
             "external_access": True,
@@ -681,16 +704,16 @@ def harden_public_permission(
         [
             (
                 "drive_v1_permissionPublic_patch",
-                {"path": {"token": doc_id}, "params": {"type": "docx"}, "data": data, "useUAT": True},
+                {"path": {"token": token}, "params": {"type": perm_type}, "data": data, "useUAT": True},
             ),
             (
                 "drive_v1_permissionPublic_get",
-                {"path": {"token": doc_id}, "params": {"type": "docx"}, "useUAT": True},
+                {"path": {"token": token}, "params": {"type": perm_type}, "useUAT": True},
             ),
         ],
         domain=domain,
     )
-    return {"ok": True, "doc_id": doc_id, "mode": mode, "verified": outputs[-1]}
+    return {"ok": True, "token": token, "type": perm_type, "mode": mode, "verified": outputs[-1]}
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -723,7 +746,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_hp = sub.add_parser("harden-public-perm", help="Apply hardened public-readonly or tenant-readonly sharing.")
     p_hp.add_argument("--app-id", required=True)
     p_hp.add_argument("--app-secret", required=True)
-    p_hp.add_argument("--doc-id", required=True)
+    p_hp.add_argument("--doc-id", required=True, help="Bare doc/wiki token OR full Feishu /docx/... or /wiki/... URL.")
+    p_hp.add_argument("--doc-type", default="auto", choices=("auto", "docx", "wiki", "doc", "sheet", "bitable", "slides", "mindnote"))
     p_hp.add_argument("--mode", default="public-readonly", choices=("public-readonly", "tenant-readonly"))
     p_hp.add_argument("--disable-comments", action="store_true")
     p_hp.add_argument("--domain", default=DEFAULT_DOMAIN)
@@ -770,6 +794,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             args.app_id,
             args.app_secret,
             args.doc_id,
+            doc_type=args.doc_type,
             mode=args.mode,
             allow_comments=not args.disable_comments,
             domain=args.domain,

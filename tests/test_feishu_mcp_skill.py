@@ -154,6 +154,17 @@ class TestFeishuMcpAutopilot(unittest.TestCase):
             payload = media.build_replace_image_payload("tok_abc", width=2560, height=1440)
             self.assertEqual(payload, {"replace_image": {"token": "tok_abc", "width": 2560, "height": 1440}})
 
+            # Verify /wiki/ vs /docx/ URL & token auto-detection
+            self.assertEqual(
+                media.parse_feishu_doc_ref("https://example.feishu.cn/wiki/AbCdEf123456"),
+                ("AbCdEf123456", "wiki"),
+            )
+            self.assertEqual(
+                media.parse_feishu_doc_ref("https://example.feishu.cn/docx/XyZ987654"),
+                ("XyZ987654", "docx"),
+            )
+            self.assertEqual(media.parse_feishu_doc_ref("BareTok123", "wiki"), ("BareTok123", "wiki"))
+
     def test_zero_secrets_and_no_private_paths(self) -> None:
         forbidden = [
             re.compile(r"[A-Za-z]:\\_All_Project", re.IGNORECASE),
@@ -169,6 +180,7 @@ class TestFeishuMcpAutopilot(unittest.TestCase):
             re.compile(r"讯逊迅"),
             re.compile(r"zcn766pq1ftp", re.IGNORECASE),
             re.compile(r"QMxjdykuvoUT"),
+            re.compile(r"SZTmwVap2i0"),
             re.compile(r"ou_658ee83ed25"),
             re.compile(r"SiuYee", re.IGNORECASE),
         ]

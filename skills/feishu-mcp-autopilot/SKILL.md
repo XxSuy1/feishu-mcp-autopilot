@@ -128,9 +128,9 @@ Official `@larksuiteoapi/lark-mcp` currently omits binary multipart `drive/v1/me
    - **Least-privilege default**: Automatically grants the app bot temporary `edit` collaborator access via UAT `drive.v1.permissionMember.create` and **auto-revokes it in `finally`** when done (safest for published/public docs).
    - **Long-lived working drafts**: Pass `--keep-bot-editor` if the user wants the bot to stay an editor permanently for frequent revisions.
    - **Proxy tip**: If TLS resets (`WinError 10054` / `curl 56` / `curl 28`) occur on `open.feishu.cn`, route `*.feishu.cn` via `DIRECT` in the local proxy client.
-3. **One-command hardened public sharing** (`anyone_readable`, external viewers cannot edit/copy/export/re-share):
+3. **One-command hardened public sharing** (`anyone_readable`, external viewers cannot edit/copy/export/re-share; auto-detects `/wiki/...` vs `/docx/...` URLs — critical when a doc is moved into a Wiki Space, which redirects `/docx/` -> `/wiki/` and resets `type="wiki"` permissions back to tenant-only):
    ```bash
    python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py harden-public-perm \
-     --app-id "<APP_ID>" --app-secret "<APP_SECRET>" --doc-id "<DOC_ID>" \
-     --mode public-readonly
+     --app-id "<APP_ID>" --app-secret "<APP_SECRET>" \
+     --doc-id "<DOC_OR_WIKI_URL_OR_TOKEN>" --mode public-readonly
    ```
