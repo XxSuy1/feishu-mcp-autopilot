@@ -43,7 +43,8 @@ Or copy `skills/feishu-mcp-autopilot/` into your agent's skills directory (`.age
 2. **Zero Forgotten Version Publishes**: Verifies `创建版本 -> 保存 -> 确认发布` completes and the orange banner (`版本发布后，当前修改方可生效`) disappears.
 3. **Explicit User Scopes on BOTH `login` & `mcp`**: Always passes `--scope "offline_access docx:document drive:drive search:docs:read"` (omitting `--scope` silently yields only `auth:user.id:read`!) and parses `lark-mcp whoami` to confirm every scope is active.
 4. **Zero Missed 60-Second OAuth Windows**: Checks `localhost:3000` for `EADDRINUSE` first, then automatically opens the live `http://localhost:3000/authorize?...` URL in the user's browser the instant it is printed.
-5. **Cross-OS & Non-Destructive Config Writing**: Automatically uses `npx.cmd` on Windows and `npx` on macOS/Linux, configures `--token-mode auto --oauth -t preset.doc.default`, and preserves all existing entries in `mcpServers`.
+5. **Cross-OS & Non-Destructive Config Writing**: Automatically uses `npx.cmd` on Windows and `npx` on macOS/Linux, configures `--token-mode auto --oauth -t preset.doc.default,drive.v1.permissionPublic.get,drive.v1.permissionPublic.patch`, and preserves all existing entries in `mcpServers`.
+6. **High-Speed 2K Local Image Batch Upload & Public Read-Only Hardening**: Bridges `@larksuiteoapi/lark-mcp`'s missing binary `drive/v1/medias/upload_all` via `feishu_docx_media.py` — full-resolution 2K `JPEG q=95` optimization (6–8x smaller than raw PNG), `-H "Expect:"` anti-stall retries, 2–3 worker parallel uploads, native aspect-ratio calibration on `replace_image`, least-privilege temporary bot editor grant/revoke (or `--keep-bot-editor` for working drafts), and 1-command hardened `anyone_readable` sharing.
 
 ---
 
@@ -67,6 +68,16 @@ python skills/feishu-mcp-autopilot/scripts/feishu_mcp_helper.py login-and-open \
 # 4. Safely merge lark-mcp into Antigravity / Cursor / Claude Desktop / Claude Code / Trae
 python skills/feishu-mcp-autopilot/scripts/feishu_mcp_helper.py write-config \
   --client auto --app-id "<YOUR_APP_ID>" --app-secret "<YOUR_APP_SECRET>"
+
+# 5. Batch upload/replace high-res 2K local images (auto-grants & revokes bot editor access)
+python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py apply-plan \
+  --app-id "<YOUR_APP_ID>" --app-secret "<YOUR_APP_SECRET>" \
+  --doc-id "<DOC_ID>" --plan ./media_plan.json --encode jpg95 --workers 2
+
+# 6. Harden public read-only sharing (anyone with link can view; no edit/copy/export/re-share)
+python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py harden-public-perm \
+  --app-id "<YOUR_APP_ID>" --app-secret "<YOUR_APP_SECRET>" \
+  --doc-id "<DOC_ID>" --mode public-readonly
 ```
 
 ---
@@ -84,7 +95,8 @@ feishu-mcp-autopilot/
 │       ├── references/
 │       │   └── feishu-console-autopilot.md        # Console deep-links, UI targets & error matrix
 │       └── scripts/
-│           └── feishu_mcp_helper.py               # Zero-dependency cross-platform Python helper
+│           ├── feishu_mcp_helper.py               # Zero-dependency cross-platform MCP setup helper
+│           └── feishu_docx_media.py               # High-speed 2K image batch uploader & perm hardener
 └── tests/
     └── test_feishu_mcp_skill.py                   # Unit tests + AST + link & secret-leak audit
 ```

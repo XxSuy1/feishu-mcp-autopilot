@@ -21,12 +21,13 @@ SCRIPTS_DIR = SKILL_DIR / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import feishu_mcp_helper as helper  # noqa: E402
+import feishu_docx_media as media  # noqa: E402
 
 
 class TestFeishuMcpAutopilot(unittest.TestCase):
     def test_all_python_files_parse_cleanly(self) -> None:
         py_files = list(REPO_ROOT.rglob("*.py"))
-        self.assertGreaterEqual(len(py_files), 2)
+        self.assertGreaterEqual(len(py_files), 3)
         for p in py_files:
             ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
 
@@ -114,6 +115,45 @@ class TestFeishuMcpAutopilot(unittest.TestCase):
             self.assertIn("existing-tool", reloaded["mcpServers"])
             self.assertEqual(reloaded["mcpServers"]["lark-mcp"]["args"][4], "cli_test0001")
 
+    def test_docx_media_helpers_dimensions_curl_and_payload(self) -> None:
+        import struct
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            # Minimal valid PNG header with 2560x1440 IHDR (no Pillow needed to parse)
+            ihdr_data = struct.pack(">IIBBBBB", 2560, 1440, 8, 2, 0, 0, 0)
+            png_bytes = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr_data + b"\x00\x00\x00\x00"
+            png_file = td_path / "sample_2k.png"
+            png_file.write_bytes(png_bytes)
+
+            self.assertEqual(media.read_image_dimensions(png_file), (2560, 1440))
+
+            # Prepare original mode keeps exact path & dims without needing Pillow decode
+            prep_orig = media.prepare_upload_image(png_file, td_path, encode="original")
+            self.assertEqual((prep_orig["width"], prep_orig["height"]), (2560, 1440))
+            self.assertEqual(prep_orig["mime"], "image/png")
+            self.assertFalse(prep_orig["reencoded"])
+
+            # Verify curl command disables Expect: 100-continue and sets fast timeouts
+            cmd = media.build_curl_upload_cmd(
+                "curl.exe",
+                domain="https://open.feishu.cn",
+                token="t-demo",
+                block_id="blk_001",
+                file_path=png_file,
+                file_name="sample_2k.png",
+                mime="image/png",
+                size=len(png_bytes),
+            )
+            self.assertIn("Expect:", cmd)
+            self.assertIn("--http1.1", cmd)
+            self.assertIn("25", cmd)
+            self.assertIn("parent_node=blk_001", cmd)
+
+            # Verify replace_image payload includes calibrated native dimensions
+            payload = media.build_replace_image_payload("tok_abc", width=2560, height=1440)
+            self.assertEqual(payload, {"replace_image": {"token": "tok_abc", "width": 2560, "height": 1440}})
+
     def test_zero_secrets_and_no_private_paths(self) -> None:
         forbidden = [
             re.compile(r"[A-Za-z]:\\_All_Project", re.IGNORECASE),
@@ -129,6 +169,8 @@ class TestFeishuMcpAutopilot(unittest.TestCase):
             re.compile(r"讯逊迅"),
             re.compile(r"zcn766pq1ftp", re.IGNORECASE),
             re.compile(r"QMxjdykuvoUT"),
+            re.compile(r"ou_658ee83ed25"),
+            re.compile(r"SiuYee", re.IGNORECASE),
         ]
         for ext in ("*.py", "*.md", "*.json"):
             for p in REPO_ROOT.rglob(ext):

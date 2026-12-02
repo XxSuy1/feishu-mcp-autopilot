@@ -43,8 +43,9 @@ npx skills add XxSuy1/feishu-mcp-autopilot
 2. **杜绝漏点「创建版本发布」**：自动检查 `保存 -> 确认发布` 直到顶部橙条「版本发布后，当前修改方可生效」消失；`<= 5` 人自用范围免审核秒过。
 3. **强制显式传 `--scope`**：`lark-mcp login` 漏传 `--scope` 时飞书默认只给 `auth:user.id:read`（导致拿不到文档权限）；内置脚本强制带上 `offline_access docx:document drive:drive search:docs:read` 并解析 `whoami` 自动复核。
 4. **告别 60 秒 OAuth 链接超时与 `EADDRINUSE`**：先验 `localhost:3000` 空闲状态，拉起登录瞬间自动在默认浏览器弹出授权页，用户无需复制链接，直接点同意。
-5. **跨平台零破坏写入配置**：Windows 自动写 `npx.cmd`，macOS/Linux 自动写 `npx`，采用官方推荐 `--token-mode auto --oauth -t preset.doc.default`，无损保留已有其他 MCP 服务。
+5. **跨平台零破坏写入配置**：Windows 自动写 `npx.cmd`，macOS/Linux 自动写 `npx`，采用官方推荐 `--token-mode auto --oauth -t preset.doc.default,drive.v1.permissionPublic.get,drive.v1.permissionPublic.patch`，无损保留已有其他 MCP 服务。
 6. **内置飞书 API 隐坑提示**：提醒客户端刷新 MCP 替换旧进程，并提示 `docx_builtin_import` 文件名上限为 `27` 字符。
+7. **2K 本地高清图批量秒传 & 公开只读权限一键加固**：补齐官方 `lark-mcp` 缺失的二进制 `drive/v1/medias/upload_all` 传图短板——通过 `feishu_docx_media.py` 实现满分辨率 2K `JPEG q=95`（体积缩 6–8 倍、肉眼无损）+ 关闭 `Expect: 100-continue` 快速重试 + 2–3 路并发上传 + `replace_image` 原生宽高校准 + 自动临时授予/收回机器人编辑权限（频繁改动的草稿可加 `--keep-bot-editor` 常驻保留）+ 一键锁定外部只读防复制/导出。
 
 ---
 
@@ -66,6 +67,16 @@ python skills/feishu-mcp-autopilot/scripts/feishu_mcp_helper.py login-and-open \
 # 4. 跨平台无损合并写入 Antigravity / Cursor / Claude / Trae 配置
 python skills/feishu-mcp-autopilot/scripts/feishu_mcp_helper.py write-config \
   --client auto --app-id "<你的App_ID>" --app-secret "<你的App_Secret>"
+
+# 5. 批量高速上传/替换 2K 本地渲染图（默认自动临时授权并在传完后收回，草稿可加 --keep-bot-editor）
+python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py apply-plan \
+  --app-id "<你的App_ID>" --app-secret "<你的App_Secret>" \
+  --doc-id "<文档Token>" --plan ./media_plan.json --encode jpg95 --workers 2
+
+# 6. 一键加固公开只读分享（外人免申请查看、禁止编辑/复制/导出/转分享）
+python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py harden-public-perm \
+  --app-id "<你的App_ID>" --app-secret "<你的App_Secret>" \
+  --doc-id "<文档Token>" --mode public-readonly
 ```
 
 ---
@@ -82,7 +93,8 @@ feishu-mcp-autopilot/
 │   ├── references/
 │   │   └── feishu-console-autopilot.md            # 飞书后台 6 大深链、按钮定位与报错速查表
 │   └── scripts/
-│       └── feishu_mcp_helper.py                   # 纯标准库跨平台预检/自动弹授权/写配置脚本
+│       ├── feishu_mcp_helper.py                   # 纯标准库跨平台预检/自动弹授权/写配置脚本
+│       └── feishu_docx_media.py                   # 2K 本地配图高速批量上传/宽高校准/公开权限加固脚本
 └── tests/
     └── test_feishu_mcp_skill.py                   # 单元测试 + AST + 链接与零密钥泄漏审计
 ```

@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 DEFAULT_SCOPES = "offline_access docx:document drive:drive search:docs:read"
-DEFAULT_TOOLS = "preset.doc.default"
+DEFAULT_TOOLS = "preset.doc.default,drive.v1.permissionPublic.get,drive.v1.permissionPublic.patch"
 DEFAULT_DOMAIN = "https://open.feishu.cn"
 AUTH_URL_RE = re.compile(r"(https?://(?:localhost|127\.0\.0\.1):\d+/authorize\S+)")
 

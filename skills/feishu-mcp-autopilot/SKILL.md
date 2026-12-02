@@ -28,7 +28,8 @@ Connect any AI Agent to **Feishu / Lark Cloud Docs** via the official `@larksuit
 ## Progressive Disclosure
 
 - Console deep-links, Chinese/English button labels, browser click sequence & troubleshooting matrix: [Feishu Console Autopilot Guide](references/feishu-console-autopilot.md)
-- Zero-dependency cross-platform Python stdlib helper CLI: [feishu_mcp_helper.py](scripts/feishu_mcp_helper.py)
+- Zero-dependency cross-platform Python stdlib setup helper CLI: [feishu_mcp_helper.py](scripts/feishu_mcp_helper.py)
+- High-speed 2K local image batch uploader, aspect-ratio calibrator & public permission hardener: [feishu_docx_media.py](scripts/feishu_docx_media.py)
 
 ---
 
@@ -109,3 +110,27 @@ Supported `--client` targets: `auto`, `antigravity`, `cursor`, `claude-desktop`,
 1. Ask the user to click **Refresh / Reload MCP** (or open a fresh session) so the AI client spawns `lark-mcp` with the updated config.
 2. Verify live user-identity access by calling `docx_builtin_search` with `useUAT: true`.
 3. When creating new Feishu docs from Markdown via `docx_builtin_import`, strictly keep **`len(file_name) <= 27`** (Feishu API hard limit) and pass `useUAT: true`.
+
+### Step 6 — Optional: High-Speed 2K Local Image Batch Upload & Public Read-Only Hardening
+Official `@larksuiteoapi/lark-mcp` currently omits binary multipart `drive/v1/medias/upload_all`. Whenever a user asks to insert or replace local high-res / 2K images inside a Feishu cloud document (or harden public link-sharing permissions):
+
+1. **Inspect image block IDs**:
+   ```bash
+   python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py list-images \
+     --app-id "<APP_ID>" --app-secret "<APP_SECRET>" --doc-id "<DOC_ID>"
+   ```
+2. **Apply declarative replace/insert/delete manifest** (`--encode jpg95` preserves full 2K/4K resolution at `JPEG quality=95, subsampling=0` ~6–8x smaller than raw PNG, disables `Expect: 100-continue`, uses `25s` fast retries + 2-worker parallel uploads, and calibrates native `width`/`height` on `replace_image`):
+   ```bash
+   python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py apply-plan \
+     --app-id "<APP_ID>" --app-secret "<APP_SECRET>" --doc-id "<DOC_ID>" \
+     --plan ./media_plan.json --encode jpg95 --workers 2
+   ```
+   - **Least-privilege default**: Automatically grants the app bot temporary `edit` collaborator access via UAT `drive.v1.permissionMember.create` and **auto-revokes it in `finally`** when done (safest for published/public docs).
+   - **Long-lived working drafts**: Pass `--keep-bot-editor` if the user wants the bot to stay an editor permanently for frequent revisions.
+   - **Proxy tip**: If TLS resets (`WinError 10054` / `curl 56` / `curl 28`) occur on `open.feishu.cn`, route `*.feishu.cn` via `DIRECT` in the local proxy client.
+3. **One-command hardened public sharing** (`anyone_readable`, external viewers cannot edit/copy/export/re-share):
+   ```bash
+   python skills/feishu-mcp-autopilot/scripts/feishu_docx_media.py harden-public-perm \
+     --app-id "<APP_ID>" --app-secret "<APP_SECRET>" --doc-id "<DOC_ID>" \
+     --mode public-readonly
+   ```
